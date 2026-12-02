@@ -1,0 +1,23 @@
+
+# LangChain core and agent framework
+langchain
+langchain-core
+langchain-mistralai
+langchain-tavily
+langgraph
+
+# Web search and webpage scraping
+tavily-python
+beautifulsoup4
+requests
+lxml
+rich
+
+# LCEL and pipeline support
+# Included through langchain-core
+
+# User interface
+streamlit
+
+# Environment variable management
+python-dotenv
