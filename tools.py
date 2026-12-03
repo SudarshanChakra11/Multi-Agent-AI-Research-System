@@ -32,7 +32,3 @@ def scrape_url(url: str) -> str:
         return soup.get_text(separator=' ', strip=True)[:1000]  # Return first 1000 characters of clean text    
     except Exception as e:
         return f"Error scraping the URL: {e}"
-
-print(scrape_url.invoke({
-    "url": "https://timesofindia.indiatimes.com/toi-blogs/from-toi-print/jobs-are-growing-in-india-but-where-and-what-kind-matters-too/articleshow/135416034.cms"
-}))

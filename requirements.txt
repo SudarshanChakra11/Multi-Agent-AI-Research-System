@@ -1,4 +1,3 @@
-
 # LangChain core and agent framework
 langchain
 langchain-core
@@ -21,3 +20,8 @@ streamlit
 
 # Environment variable management
 python-dotenv
+
+# Additional installed packages
+lance-namespace==0.13.0
+lance-namespace-urllib3-client==0.13.0
+pylance==15.0.0
