@@ -1,69 +1,214 @@
-from agents import build_search_agent, build_scraper_agent, writer_chain, critic_chain
 
-def run_research_pipeline(topic : str) -> dict:
+import re
+
+from agents import (
+    build_search_agent,
+    build_scraper_agent,
+    writer_chain,
+    critic_chain
+)
+
+
+def run_research_pipeline(topic: str) -> dict:
 
     state = {}
 
-    #search agent working
+    # ==========================================
+    # STEP 1: SEARCH AGENT
+    # ==========================================
 
-    print("\n "+"="*50)
-    print("step 1 - search agent is working...")
-    print("="*50)
+    print("\n" + "=" * 50)
+    print("STEP 1 - SEARCH AGENT")
+    print("=" * 50)
 
     search_agent = build_search_agent()
-    search_result = search_agent.invoke({"messages" : [("user", f"Find recent, reliable and detailed information about: {topic}")]}) # pyright: ignore[reportArgumentType]
 
-    state["search_results"] = search_result['messages'][-1].content
+    search_result = search_agent.invoke({
+        "messages": [
+            ("user",
+             f"Find recent, reliable and detailed information about: {topic}")
+        ]
+    }) #type: ignore
 
-    print("\n search result", state['search_results'])
+    search_messages = search_result["messages"]
 
+    # Get the final Search Agent response
+    search_response = str(search_messages[-1].content)
 
+    # Also retain the actual web_search tool output.
+    # This helps preserve URLs even if the LLM omits them.
+    search_tool_outputs = [
+        str(message.content)
+        for message in search_messages
+        if getattr(message, "name", None) == "web_search"
+    ]
 
-    #scraper agent working
-    print("\n "+"="*50)
-    print("step 2 - scraper agent is working...")
-    print("="*50)
+    state["search_results"] = (
+        search_response
+        + "\n\nRAW SEARCH TOOL RESULTS:\n"
+        + "\n\n".join(search_tool_outputs)
+    )
+
+    print("\nSearch Results:\n")
+    print(state["search_results"][:500])
+
+    # ==========================================
+    # STEP 2: EXTRACT URLS
+    # ==========================================
+
+    print("\n" + "=" * 50)
+    print("STEP 2 - IDENTIFY SOURCE URLS")
+    print("=" * 50)
+
+    urls = re.findall(
+        r"URL:\s*(https?://[^\s]+)",
+        state["search_results"]
+    )
+
+    # Remove trailing punctuation and duplicate URLs
+    urls = list(dict.fromkeys(
+        url.rstrip(".,;)")
+        for url in urls
+    ))
+
+    if not urls:
+        raise ValueError(
+            "No valid URLs were found in the Search Agent results. "
+            "The Scraper Agent cannot continue."
+        )
+
+    print(f"\nFound {len(urls)} URLs:")
+
+    for url in urls:
+        print(url)
+
+    # ==========================================
+    # STEP 3: SCRAPER AGENT
+    # ==========================================
+
+    print("\n" + "=" * 50)
+    print("STEP 3 - SCRAPER AGENT")
+    print("=" * 50)
 
     scraper_agent = build_scraper_agent()
-    scraper_result = scraper_agent.invoke(
-        {"messages" : [("user", f"Based on the search results about: '{topic}', "
-                         f"pick the most relevant URL and scrape it for deeper content. \n\n"
-                         f"Search Resultd:\n{state['search_results'][:500]}"
-                        )]}) # type: ignore
 
-    state["scraped_content"] = scraper_result["messages"][-1].content
+    scraper_input = f"""
+    Research Topic:
+    {topic}
 
-    print("\n Scraped Content: \n", state["scraped_content"])
+    Search Results:
+    {state["search_results"]}
 
+    URLs that must be scraped:
+    {chr(10).join(urls)}
 
-    #writer chain working
-    print("\n "+"="*50)
-    print("step 3 - writer chain is writing the report...")
-    print("="*50)
+    Instructions:
+    Use the scrape_url tool for EVERY URL listed above.
+    Analyze the extracted content and prepare a detailed
+    research dossier relevant to the research topic.
+    """
 
-    research_combined = (
-    f"SEARCH_RESULTS: \n {state['search_results']}\n\n"
-    f"DETAILED_SCRAPED_CONTENT: \n {state['scraped_content']}")
+    scraper_result = scraper_agent.invoke({
+        "messages": [
+            ("user", scraper_input)
+        ]
+    }) #type: ignore
 
+    scraper_messages = scraper_result["messages"]
 
-    state["report"] = writer_chain.invoke({"topic": topic, 
-                        "research": research_combined}) # type: ignore 
+    # Collect actual output returned by BeautifulSoup scraper
+    scraped_tool_outputs = [
+        str(message.content)
+        for message in scraper_messages
+        if getattr(message, "name", None) == "scrape_url"
+    ]
 
-    print("\n Final Report: \n", state["report"])
+    if not scraped_tool_outputs:
+        raise RuntimeError(
+            "Scraper Agent did not invoke scrape_url. "
+            "Writer Chain execution stopped."
+        )
 
+    # Keep only successful scraping results
+    successful_scrapes = [
+        content
+        for content in scraped_tool_outputs
+        if content.strip()
+        and "Failed to scrape" not in content
+        and "Unexpected scraping error" not in content
+    ]
 
-    #critic chain working
-    print("\n "+"="*50)
-    print("step 4 - critic chain is reviewing the report...")
-    print("="*50)
+    if not successful_scrapes:
+        raise RuntimeError(
+            "All webpage scraping attempts failed. "
+            "Writer Chain execution stopped."
+        )
 
-    state["feedback"] = critic_chain.invoke({"report": state["report"]}) # type: ignore
+    state["scraped_content"] = "\n\n".join(successful_scrapes)
 
-    print("\n Feedback: \n", state["feedback"])
+    # Also retain the Scraper Agent's analysis
+    state["scraper_analysis"] = str(scraper_messages[-1].content)
 
+    print("\nSuccessfully scraped webpages:",
+          len(successful_scrapes))
+
+    print("\nScraped Content:\n")
+    print(state["scraped_content"][:500])
+
+    # ==========================================
+    # STEP 4: WRITER CHAIN
+    # ==========================================
+
+    print("\n" + "=" * 50)
+    print("STEP 4 - WRITER CHAIN")
+    print("=" * 50)
+
+    research_combined = f"""
+    SEARCH RESULTS:
+    {state["search_results"]}
+
+    ACTUAL SCRAPED WEBPAGE CONTENT:
+    {state["scraped_content"]}
+
+    SCRAPER AGENT ANALYSIS:
+    {state["scraper_analysis"]}
+    """
+
+    state["research_information"] = research_combined
+
+    state["report"] = writer_chain.invoke({
+        "topic": topic,
+        "research": research_combined
+    })
+
+    print("\nFinal Research Report:\n")
+    print(state["report"])
+
+    # ==========================================
+    # STEP 5: CRITIC CHAIN
+    # ==========================================
+
+    print("\n" + "=" * 50)
+    print("STEP 5 - CRITIC CHAIN")
+    print("=" * 50)
+
+    state["feedback"] = critic_chain.invoke({
+    "report": state["report"],
+    "research": state["research_information"]
+})
+
+    print("\nCritic Feedback:\n")
+    print(state["feedback"])
 
     return state
 
+
 if __name__ == "__main__":
+
     topic = input("Enter a research topic: ")
+
     run_research_pipeline(topic)
+
+
+#Problems Faced: Token Limits were hitting all the time during the execution of the projects
+#Many times I reduced the content size to 500 characters from 3000 characters to avoid hitting the token limit.
