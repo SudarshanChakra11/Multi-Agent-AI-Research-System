@@ -1,7 +1,8 @@
+
 # LangChain core and agent framework
 langchain
 langchain-core
-langchain-mistralai
+langchain-groq
 langchain-tavily
 langgraph
 
@@ -12,16 +13,13 @@ requests
 lxml
 rich
 
-# LCEL and pipeline support
-# Included through langchain-core
-
 # User interface
 streamlit
 
 # Environment variable management
 python-dotenv
 
-# Additional installed packages
+# Additional packages
 lance-namespace==0.13.0
 lance-namespace-urllib3-client==0.13.0
 pylance==15.0.0
