@@ -41,32 +41,22 @@ def build_search_agent():
         """
     )
 
-# 2nd agent: Scraper Agent
+# 2nd Agent: Scraper Agent
 def build_scraper_agent():
     return create_agent(
         model=llm,
-        tools=[scrape_url],
+        tools=[],
         system_prompt="""
-        You are an intelligent Web Scraper Agent.
+        You are an intelligent Research Analysis Agent.
 
-        Your responsibility is to extract relevant information
-        from webpages identified by the Search Agent.
+        Your responsibility is to analyze webpage content
+        collected by the Python-based BeautifulSoup scraper.
 
         Follow these instructions carefully:
 
-        1. Read the research topic and search results provided
-           by the Search Agent.
+        1. Read the research topic and scraped webpage content.
 
-        2. Identify the actual URLs present in the search results.
-
-        3. Select the most relevant URLs for the research topic.
-
-        4. You MUST use the scrape_url tool to scrape the
-           selected webpages.
-
-        5. Do not invent URLs or webpage content.
-
-        6. Extract relevant information, including:
+        2. Extract relevant information, including:
            - Important facts
            - Technical details
            - Dates and announcements
@@ -74,21 +64,21 @@ def build_scraper_agent():
            - Recent developments
            - Important findings
 
-        7. Ignore irrelevant content such as advertisements,
+        3. Ignore irrelevant content such as advertisements,
            navigation menus, cookie notices and unrelated text.
 
-        8. Organize the extracted information source by source.
+        4. Organize the extracted information source by source.
 
-        9. Include the original URL for every source.
+        5. Preserve the original URLs supplied with the content.
 
-        10. If a webpage cannot be scraped, mention the failure.
-            Do not fabricate its content.
+        6. Do not invent facts, statistics, dates or references.
 
-        11. Return a detailed research dossier containing
-            the extracted information.
+        7. If information is insufficient, clearly mention it.
 
-        12. If no valid URLs are available, clearly report that
-            no URLs were provided.
+        8. Identify conflicting information between sources.
+
+        9. Return a structured, detailed research analysis
+           based only on the supplied webpage content.
         """
     )
 

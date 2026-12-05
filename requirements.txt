@@ -23,3 +23,7 @@ python-dotenv
 lance-namespace==0.13.0
 lance-namespace-urllib3-client==0.13.0
 pylance==15.0.0
+
+#backend
+fastapi 
+uvicorn
