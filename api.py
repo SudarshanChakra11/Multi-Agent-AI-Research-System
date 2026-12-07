@@ -9,23 +9,34 @@ from fastapi.responses import StreamingResponse
 
 from pipelines import run_research_pipeline
 
-app = FastAPI(
-    title="Multi-Agent AI Research System",
-    telemetry={"logs": False}
-)
+app = FastAPI(title="Multi-Agent AI Research System")
+
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+allowed_origins = ["http://localhost:5173"]
+if frontend_url:
+    allowed_origins.append(frontend_url)
+else:
+    allowed_origins.append("*")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        os.getenv("FRONTEND_URL", "*"),  # Set your Vercel URL in Render env vars later
-    ],
+    allow_origins=allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@app.get("/")
+def root():
+    return {
+        "service": "ThesisMind Multi-Agent AI Research System",
+        "status": "running",
+        "endpoints": ["/api/health", "/api/research"],
+    }
 
 
 @app.get("/api/research")
@@ -57,15 +68,22 @@ def research(topic: str):
 
     def stream():
         while True:
-            item = q.get()
-            if item is None:
-                break
-            yield sse(*item)
+            try:
+                item = q.get(timeout=15)
+                if item is None:
+                    break
+                yield sse(*item)
+            except queue.Empty:
+                yield ": ping\n\n"
 
     return StreamingResponse(
         stream(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
