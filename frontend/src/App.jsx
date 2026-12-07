@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import html2pdf from "html2pdf.js";
 import "./App.css";
 
 // Each card covers one or more backend steps (see notify(n) in pipelines.py)
@@ -49,6 +50,7 @@ export default function App() {
   const [tab, setTab] = useState("Report");
   const esRef = useRef(null);
   const resultsRef = useRef(null);
+  const reportPdfRef = useRef(null);
 
   const start = () => {
     if (!topic.trim() || loading) return;
@@ -58,7 +60,7 @@ export default function App() {
     setCurrentStep(1);
     setTab("Report");
 
-    const API_BASE = import.meta.env.VITE_API_URL || "";
+    const API_BASE = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
     const es = new EventSource(`${API_BASE}/api/research?topic=${encodeURIComponent(topic.trim())}`);
     esRef.current = es;
 
@@ -73,11 +75,15 @@ export default function App() {
     });
 
     es.addEventListener("error", (e) => {
-      setError(
-        e.data
-          ? JSON.parse(e.data).message
-          : "Lost connection to the backend. Check that uvicorn is running on port 8000."
-      );
+      let msg = "Lost connection to the research server. Please try again.";
+      if (e.data) {
+        try {
+          msg = JSON.parse(e.data).message || msg;
+        } catch {
+          msg = e.data;
+        }
+      }
+      setError(msg);
       setLoading(false);
       setCurrentStep(0);
       es.close();
@@ -90,13 +96,167 @@ export default function App() {
     setCurrentStep(0);
   };
 
-  const download = () => {
-    const blob = new Blob([result.report], { type: "text/markdown" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${topic.trim().replace(/\s+/g, "_") || "report"}.md`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  const download = async () => {
+    if (document.fonts?.ready) {
+      await document.fonts.ready;
+    }
+
+    const cleanTopic = topic.trim() || "Research Report";
+    const filename = `${cleanTopic.replace(/\s+/g, "_")}.pdf`;
+    const generatedDate = new Date().toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "pdf-editorial-doc";
+
+    wrapper.innerHTML = `
+      <style>
+        .pdf-editorial-doc {
+          font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+          color: #1a1a1a;
+          background-color: #ffffff;
+          padding: 10px 18px;
+          line-height: 1.75;
+          font-size: 11.5pt;
+        }
+        .pdf-header {
+          margin-bottom: 24px;
+        }
+        .pdf-kicker {
+          font-size: 9pt;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: #7a746c;
+          margin: 0 0 6px 0;
+          font-weight: 600;
+        }
+        .pdf-main-title {
+          font-size: 24pt;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+          color: #111111;
+          margin: 0 0 6px 0;
+          line-height: 1.15;
+        }
+        .pdf-subtitle {
+          font-size: 14pt;
+          font-weight: 400;
+          color: #3a3632;
+          margin: 0 0 18px 0;
+          line-height: 1.35;
+        }
+        .pdf-bronze-rule {
+          height: 3px;
+          background-color: #c49a6c;
+          border: none;
+          margin: 0 0 24px 0;
+        }
+        .pdf-body h1 {
+          display: none;
+        }
+        .pdf-body h2 {
+          font-size: 14.5pt;
+          font-weight: 700;
+          color: #111111;
+          margin: 26px 0 10px 0;
+          padding-left: 12px;
+          border-left: 3.5px solid #c49a6c;
+          border-bottom: 1px solid #ece3d7;
+          padding-bottom: 5px;
+          letter-spacing: 0.01em;
+          page-break-after: avoid;
+        }
+        .pdf-body h3 {
+          font-size: 12.5pt;
+          font-weight: 700;
+          color: #5c4326;
+          margin: 18px 0 8px 0;
+          page-break-after: avoid;
+        }
+        .pdf-body p {
+          text-align: justify;
+          text-justify: inter-word;
+          margin: 0 0 13px 0;
+          color: #222222;
+        }
+        .pdf-body ul, .pdf-body ol {
+          margin: 8px 0 16px 0;
+          padding-left: 22px;
+        }
+        .pdf-body ul {
+          list-style-type: disc;
+        }
+        .pdf-body li {
+          text-align: justify;
+          margin-bottom: 7px;
+          color: #222222;
+          padding-left: 4px;
+        }
+        .pdf-body li::marker {
+          color: #c49a6c;
+          font-weight: bold;
+        }
+        .pdf-body strong {
+          font-weight: 700;
+          color: #111111;
+        }
+        .pdf-body a {
+          color: #8c6239;
+          text-decoration: underline;
+          word-break: break-all;
+        }
+        .pdf-body blockquote {
+          margin: 16px 0;
+          padding: 10px 16px;
+          background-color: #faf7f2;
+          border-left: 3px solid #c49a6c;
+          font-style: italic;
+          color: #3d3832;
+        }
+        .pdf-footer-rule {
+          height: 2.5px;
+          background-color: #c49a6c;
+          border: none;
+          margin: 30px 0 10px 0;
+        }
+        .pdf-footer-note {
+          font-size: 8.5pt;
+          color: #7a746c;
+          text-align: right;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+      </style>
+
+      <header class="pdf-header">
+        <p class="pdf-kicker">THESISMIND &middot; MULTI-AGENT RESEARCH DOSSIER</p>
+        <h1 class="pdf-main-title">RESEARCH REPORT</h1>
+        <p class="pdf-subtitle">${cleanTopic}</p>
+        <hr class="pdf-bronze-rule" />
+      </header>
+
+      <main class="pdf-body">
+        ${reportPdfRef.current?.innerHTML || ""}
+      </main>
+
+      <hr class="pdf-footer-rule" />
+      <div class="pdf-footer-note">Generated on ${generatedDate} &middot; ${urls.length} Verified Sources</div>
+    `;
+
+    const options = {
+      margin: [16, 16, 16, 16],
+      filename,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, letterRendering: true },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+    };
+
+    html2pdf().set(options).from(wrapper).save();
   };
 
   const urls = result ? extractUrls(result.search_results) : [];
@@ -180,7 +340,7 @@ export default function App() {
           <div className="stats">
             <div><strong>{urls.length}</strong> sources found</div>
             <div><strong>{words.toLocaleString()}</strong> words in report</div>
-            <button className="download" onClick={download}>Download report (.md)</button>
+            <button className="download" onClick={download}>Download report (.pdf)</button>
           </div>
 
           <div className="tabs" role="tablist">
@@ -210,6 +370,10 @@ export default function App() {
               </ul>
             )}
           </article>
+
+          <div ref={reportPdfRef} style={{ display: "none" }}>
+            <ReactMarkdown>{result.report}</ReactMarkdown>
+          </div>
         </section>
       )}
 

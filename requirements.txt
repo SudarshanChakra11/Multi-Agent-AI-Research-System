@@ -25,5 +25,5 @@ lance-namespace-urllib3-client==0.13.0
 pylance==15.0.0
 
 #backend
-fastapi 
+fastapi==0.115.12
 uvicorn
