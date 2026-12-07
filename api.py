@@ -1,4 +1,5 @@
 import json
+import os
 import queue
 import threading
 
@@ -15,11 +16,13 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        os.getenv("FRONTEND_URL", "*"),  # Set your Vercel URL in Render env vars later
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"

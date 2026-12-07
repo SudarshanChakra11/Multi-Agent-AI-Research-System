@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="100%" height="100%">
+  <defs>
+    
+    <rect id="bg-rect" width="1600" height="900" fill="#0C0B0E" />
+
+    
+    <linearGradient id="orange-grad" x1="0%" y1="0%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#FF8A2B" />
+      <stop offset="50%" stop-color="#FF6B21" />
+      <stop offset="100%" stop-color="#FF5A1F" />
+    </linearGradient>
+
+    
+    <radialGradient id="soft-radial" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF7223" stop-opacity="0.35" />
+      <stop offset="60%" stop-color="#FF5A1F" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#FF5A1F" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  
+  <use href="#bg-rect" />
+
+  
+  <g transform="translate(195, 275)">
+    
+    <circle cx="160" cy="175" r="160" fill="url(#soft-radial)" />
+
+    
+    <g fill="url(#orange-grad)">
+      
+      <rect x="50" y="55" width="42" height="245" rx="4" />
+      
+      
+      <path d="M 92,55 
+               H 160 
+               C 215,55 235,82 235,120 
+               C 235,158 215,185 160,185 
+               H 92 
+               Z 
+               M 92,92 
+               V 148 
+               H 155 
+               C 185,148 193,138 193,120 
+               C 193,102 185,92 155,92 
+               Z" />
+
+      
+      <path d="M 125,185 
+               C 155,185 178,205 195,230 
+               C 212,255 225,285 242,300 
+               C 255,312 272,312 285,300 
+               C 295,290 302,275 308,255 
+               L 330,125 
+               H 368 
+               L 322,300 
+               C 312,325 302,340 285,345 
+               C 265,350 242,342 225,325 
+               C 205,305 192,275 178,250 
+               C 165,225 150,210 125,200 
+               Z" />
+
+      
+      <path d="M 270,125 
+               L 325,245 
+               L 378,125 
+               H 418 
+               V 300 
+               H 378 
+               V 185 
+               L 335,285 
+               H 315 
+               L 272,185 
+               V 300 
+               H 232 
+               V 180 
+               C 242,160 255,140 270,125 
+               Z" />
+    </g>
+
+    
+    <g transform="translate(465, 222)">
+      <text font-family="&#39;Syne&#39;, &#39;Space Grotesk&#39;, &#39;Montserrat&#39;, -apple-system, sans-serif" font-weight="800" font-size="106px" fill="#F3ECE0" letter-spacing="-0.025em">ResearchMind</text>
+    </g>
+  </g>
+</svg>
