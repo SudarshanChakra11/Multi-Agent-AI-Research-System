@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import html2pdf from "html2pdf.js";
 import "./App.css";
@@ -25,7 +25,9 @@ const FEATURES = [
   { title: "Transparent by design", text: "Open the Sources and Scraper Analysis tabs to see exactly what the report was built from." },
 ];
 
-const STACK = ["LangChain agents", "Groq · gpt-oss-120b", "BeautifulSoup scraper", "FastAPI streaming", "React + Vite"];
+const STACK = ["LangChain agents", "Groq · gpt-oss-20b", "BeautifulSoup scraper", "FastAPI streaming", "React + Vite"];
+
+const STORAGE_KEY = "thesismind_sessions_v1";
 
 function extractUrls(text = "") {
   const found = [...text.matchAll(/URL:\s*(https?:\/\/[^\s]+)/g)].map((m) =>
@@ -48,42 +50,80 @@ export default function App() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [tab, setTab] = useState("Report");
+  const [sessions, setSessions] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [activeSessionId, setActiveSessionId] = useState(null);
+
   const esRef = useRef(null);
   const resultsRef = useRef(null);
   const reportPdfRef = useRef(null);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    } catch (err) {
+      console.error("Failed to save sessions:", err);
+    }
+  }, [sessions]);
+
   const start = () => {
     if (!topic.trim() || loading) return;
+    const currentTopic = topic.trim();
     setLoading(true);
     setError("");
     setResult(null);
+    setActiveSessionId(null);
     setCurrentStep(1);
     setTab("Report");
 
     const API_BASE = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
-    const es = new EventSource(`${API_BASE}/api/research?topic=${encodeURIComponent(topic.trim())}`);
+    const es = new EventSource(`${API_BASE}/api/research?topic=${encodeURIComponent(currentTopic)}`);
     esRef.current = es;
+
+    let hasScrolled = false;
 
     es.addEventListener("step", (e) => setCurrentStep(JSON.parse(e.data).step));
 
+    es.addEventListener("progress", (e) => {
+      const partial = JSON.parse(e.data);
+      setResult((prev) => ({ ...(prev || {}), ...partial }));
+      if (!hasScrolled) {
+        hasScrolled = true;
+        setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+      }
+    });
+
     es.addEventListener("result", (e) => {
-      setResult(JSON.parse(e.data));
+      const finalData = JSON.parse(e.data);
+      const sessionId = crypto.randomUUID();
+
+      setResult(finalData);
+      setActiveSessionId(sessionId);
       setCurrentStep(6);
       setLoading(false);
       es.close();
-      setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+
+      setSessions((prev) => [
+        {
+          id: sessionId,
+          topic: currentTopic,
+          createdAt: new Date().toISOString(),
+          data: finalData,
+        },
+        ...prev.slice(0, 19),
+      ]);
     });
 
     es.addEventListener("error", (e) => {
-      let msg = "Lost connection to the research server. Please try again.";
       if (e.data) {
-        try {
-          msg = JSON.parse(e.data).message || msg;
-        } catch {
-          msg = e.data;
-        }
+        console.error("Research pipeline error:", e.data);
       }
-      setError(msg);
+      setError("Error occured, please try after some time.");
       setLoading(false);
       setCurrentStep(0);
       es.close();
@@ -94,6 +134,32 @@ export default function App() {
     esRef.current?.close();
     setLoading(false);
     setCurrentStep(0);
+  };
+
+  const loadSession = (session) => {
+    if (loading) return;
+    setTopic(session.topic);
+    setResult(session.data);
+    setActiveSessionId(session.id);
+    setCurrentStep(6);
+    setTab("Report");
+    setError("");
+    setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+  };
+
+  const deleteSession = (e, id) => {
+    e.stopPropagation();
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (activeSessionId === id) {
+      setActiveSessionId(null);
+      setResult(null);
+      setCurrentStep(0);
+    }
+  };
+
+  const clearAllSessions = () => {
+    setSessions([]);
+    setActiveSessionId(null);
   };
 
   const download = async () => {
@@ -260,7 +326,7 @@ export default function App() {
   };
 
   const urls = result ? extractUrls(result.search_results) : [];
-  const words = result ? result.report.split(/\s+/).length : 0;
+  const words = result?.report ? result.report.split(/\s+/).length : 0;
 
   return (
     <div className="page">
@@ -310,9 +376,50 @@ export default function App() {
             </button>
           )}
           <p className="note">
-            A full run usually takes one to three minutes, depending on how many pages are scraped.
+            Results stream progressively as each agent finishes its stage.
           </p>
           {error && <div className="error" role="alert">{error}</div>}
+
+          {sessions.length > 0 && (
+            <div className="history-box">
+              <div className="history-header">
+                <span className="field-label">Recent Sessions ({sessions.length})</span>
+                <button
+                  type="button"
+                  className="clear-history"
+                  onClick={clearAllSessions}
+                  disabled={loading}
+                >
+                  Clear all
+                </button>
+              </div>
+              <ul className="history-list">
+                {sessions.map((s) => (
+                  <li
+                    key={s.id}
+                    className={`history-item ${activeSessionId === s.id ? "active" : ""}`}
+                    onClick={() => loadSession(s)}
+                  >
+                    <div className="history-meta">
+                      <strong>{s.topic}</strong>
+                      <small>
+                        {new Date(s.createdAt).toLocaleDateString()} ·{" "}
+                        {new Date(s.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="delete-session"
+                      onClick={(e) => deleteSession(e, s.id)}
+                      aria-label={`Delete ${s.topic}`}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <section className="panel-right">

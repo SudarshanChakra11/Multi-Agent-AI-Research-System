@@ -1,23 +1,30 @@
-
-from langchain.agents import create_agent
-from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
-from pydantic import SecretStr
-from tools import web_search, scrape_url
 import os
 from dotenv import load_dotenv
+from langchain.agents import create_agent
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_groq import ChatGroq
+from pydantic import SecretStr
+from tools import scrape_url, web_search
 
 load_dotenv()
 
 # model initialization
-# model initialization
 llm = ChatGroq(
-    model="openai/gpt-oss-120b",
+    model="openai/gpt-oss-20b",
     temperature=0,
     max_retries=2,
-    api_key=SecretStr(os.environ["GROQ_API_KEY"])
+    api_key=SecretStr(os.environ["GROQ_API_KEY"]),
 )
+
+critic_llm = ChatGroq(
+    model="llama-3.3-70b-versatile",
+    temperature=0,
+    max_tokens=1500,
+    max_retries=2,
+    api_key=SecretStr(os.environ["GROQ_API_KEY"]),
+)
+
 
 # 1st agent: Search Agent
 def build_search_agent():
@@ -38,8 +45,9 @@ def build_search_agent():
         5. Do not invent search results.
         6. Return the search results with their titles, URLs
            and relevant snippets.
-        """
+        """,
     )
+
 
 # 2nd Agent: Scraper Agent
 def build_scraper_agent():
@@ -53,9 +61,7 @@ def build_scraper_agent():
         collected by the Python-based BeautifulSoup scraper.
 
         Follow these instructions carefully:
-
         1. Read the research topic and scraped webpage content.
-
         2. Extract relevant information, including:
            - Important facts
            - Technical details
@@ -63,23 +69,16 @@ def build_scraper_agent():
            - Statistics and figures
            - Recent developments
            - Important findings
-
         3. Ignore irrelevant content such as advertisements,
            navigation menus, cookie notices and unrelated text.
-
         4. Organize the extracted information source by source.
-
         5. Preserve the original URLs supplied with the content.
-
         6. Do not invent facts, statistics, dates or references.
-
         7. If information is insufficient, clearly mention it.
-
         8. Identify conflicting information between sources.
-
         9. Return a structured, detailed research analysis
            based only on the supplied webpage content.
-        """
+        """,
     )
 
 
@@ -127,7 +126,10 @@ writer_prompt = ChatPromptTemplate.from_messages([
 
         ## 7. References
         Include the source URLs available in the supplied research.
-        Do not invent references."""
+        Do not invent references.
+
+        Keep each section focused and concise (2-3 short paragraphs or bullet points per section; ~600-800 words total).
+        """,
     ),
     (
         "human",
@@ -137,8 +139,8 @@ writer_prompt = ChatPromptTemplate.from_messages([
         Research Information:
         {research}
 
-        Generate a comprehensive research report using the instructions above."""
-    )
+        Generate a comprehensive research report using the instructions above.""",
+    ),
 ])
 
 writer_chain = writer_prompt | llm | StrOutputParser()
@@ -154,25 +156,13 @@ critic_prompt = ChatPromptTemplate.from_messages([
         and structure of the generated research report.
 
         Evaluate the report using these criteria:
-
-        1. Relevance:
-           Does the report properly address the research topic?
-
-        2. Accuracy:
-           Are the claims supported by the supplied research?
+        1. Relevance: Does the report properly address the research topic?
+        2. Accuracy: Are the claims supported by the supplied research?
            Identify potentially unsupported or questionable claims.
-
-        3. Completeness:
-           Does the report cover the important aspects of the topic?
-
-        4. Structure:
-           Is the report logically organized with appropriate headings?
-
-        5. Clarity:
-           Is the information easy to understand and professionally written?
-
-        6. References:
-           Are source URLs included where available?
+        3. Completeness: Does the report cover the important aspects of the topic?
+        4. Structure: Is the report logically organized with appropriate headings?
+        5. Clarity: Is the information easy to understand and professionally written?
+        6. References: Are source URLs included where available?
            Identify missing or questionable references.
 
         Provide your evaluation using this structure:
@@ -199,23 +189,24 @@ critic_prompt = ChatPromptTemplate.from_messages([
         - Do not automatically approve the report.
         - Do not assume that claims are true merely because they appear in the report.
         - Do not invent facts or references.
-        - Distinguish between verified errors and claims that need further verification."""
+        - Distinguish between verified errors and claims that need further verification.
+        - Keep each section concise (2-3 complete bullet points per section) and ensure all 5 sections and the Final Verdict are finished completely.
+        """,
     ),
     (
-    "human",
-    """Research Information:
+        "human",
+        """Research Information:
 
-    {research}
+        {research}
 
-    Generated Research Report:
+        Generated Research Report:
 
-    {report}
+        {report}
 
-    Evaluate the report against the supplied research information.
-    Identify unsupported claims, missing evidence and questionable facts.
-    """
-
-    )
+        Evaluate the report against the supplied research information.
+        Identify unsupported claims, missing evidence and questionable facts.
+        """,
+    ),
 ])
 
-critic_chain = critic_prompt | llm | StrOutputParser()
+critic_chain = critic_prompt | critic_llm | StrOutputParser()

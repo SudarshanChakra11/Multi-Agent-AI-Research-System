@@ -17,18 +17,22 @@ from tools import scrape_url
 # RESOURCE / TOKEN LIMITS
 # --------------------------------------------------
 
-MAX_URLS = 5
-MAX_WORKERS = 5
+MAX_URLS = 3
+MAX_WORKERS = 3
 
 # tools.py currently returns up to 1,000 characters per page.
 # Keep this limit here as a second safeguard.
 MAX_CHARS_PER_PAGE = 1_000
 
-# Keep the context sent to later LLM stages compact.
-MAX_CRITIC_EVIDENCE_CHARS = 6_000
+# Keep the context sent to later LLM stages compact without truncating evidence.
+MAX_CRITIC_EVIDENCE_CHARS = 4_500
 
 
-def run_research_pipeline(topic: str, on_step=None) -> dict[str, Any]:
+def run_research_pipeline(
+    topic: str,
+    on_step=None,
+    on_progress=None,
+) -> dict[str, Any]:
     """
     Runs the research workflow:
 
@@ -36,15 +40,20 @@ def run_research_pipeline(topic: str, on_step=None) -> dict[str, Any]:
     2. Python URL extraction
     3. Concurrent Python scraping with BeautifulSoup
     4. Scraper Agent content analysis
-    5. Writer Chain
+    5. Writer Chain (streamed progressively)
     6. Critic Chain
 
     on_step, when provided, receives the current stage number.
+    on_progress, when provided, receives partial results as each stage completes.
     """
 
     def notify(step: int) -> None:
         if on_step is not None:
             on_step(step)
+
+    def emit(partial: dict[str, Any]) -> None:
+        if on_progress is not None:
+            on_progress(partial)
 
     state: dict[str, Any] = {}
 
@@ -129,6 +138,14 @@ def run_research_pipeline(topic: str, on_step=None) -> dict[str, Any]:
     for url in selected_urls:
         print(url)
 
+    # Emit search results immediately so Sources tab displays while scraping runs
+    emit({
+        "search_results": state["search_results"],
+        "scraper_analysis": "_Scraping and analyzing sources..._",
+        "report": "_Waiting for Scraper Agent to finish before generating report..._",
+        "feedback": "_Waiting for report generation..._",
+    })
+
     # ==========================================
     # STEP 3: PYTHON SCRAPING + SCRAPER ANALYSIS
     # ==========================================
@@ -192,7 +209,6 @@ def run_research_pipeline(topic: str, on_step=None) -> dict[str, Any]:
 
     # Reassemble in original search order rather than completion order.
     successful_sources: list[str] = []
-    successful_urls: list[str] = []
     failed_urls: list[str] = []
 
     for url in selected_urls:
@@ -259,6 +275,14 @@ Keep the analysis concise and evidence-based.
     print("\nScraper Agent analysis completed.")
     print(f"Analysis preview:\n{state['scraper_analysis'][:500]}")
 
+    # Emit scraper analysis immediately while Writer Chain begins
+    emit({
+        "search_results": state["search_results"],
+        "scraper_analysis": state["scraper_analysis"],
+        "report": "_Generating structured research report..._",
+        "feedback": "_Waiting for report generation..._",
+    })
+
     # ==========================================
     # STEP 4: WRITER CHAIN
     # ==========================================
@@ -288,9 +312,27 @@ SCRAPING SUMMARY:
 
     state["research_information"] = research_for_writer
 
-    state["report"] = writer_chain.invoke({
-        "topic": topic,
-        "research": research_for_writer,
+    report_chunks: list[str] = []
+    for i, chunk in enumerate(
+        writer_chain.stream({"topic": topic, "research": research_for_writer})
+    ):
+        report_chunks.append(chunk)
+        if i % 12 == 0:
+            emit({
+                "search_results": state["search_results"],
+                "scraper_analysis": state["scraper_analysis"],
+                "report": "".join(report_chunks),
+                "feedback": "_Evaluating report with Critic Chain..._",
+            })
+
+    state["report"] = "".join(report_chunks)
+
+    # Emit completed report immediately while Critic Chain evaluates
+    emit({
+        "search_results": state["search_results"],
+        "scraper_analysis": state["scraper_analysis"],
+        "report": state["report"],
+        "feedback": "_Evaluating report with Critic Chain..._",
     })
 
     print("\nFinal Research Report:")

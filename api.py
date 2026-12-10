@@ -49,6 +49,7 @@ def research(topic: str):
             state = run_research_pipeline(
                 topic,
                 on_step=lambda step: q.put(("step", {"step": step})),
+                on_progress=lambda partial: q.put(("progress", partial)),
             )
             q.put((
                 "result",
@@ -60,7 +61,8 @@ def research(topic: str):
                 },
             ))
         except Exception as e:
-            q.put(("error", {"message": str(e)}))
+            print(f"Pipeline error: {e}")
+            q.put(("error", {"message": "Error occured, please try after some time."}))
         finally:
             q.put(None)
 
