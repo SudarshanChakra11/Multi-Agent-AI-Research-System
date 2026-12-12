@@ -71,13 +71,25 @@ def build_scraper_agent():
            - Important findings
         3. Ignore irrelevant content such as advertisements,
            navigation menus, cookie notices and unrelated text.
-        4. Organize the extracted information source by source.
-        5. Preserve the original URLs supplied with the content.
-        6. Do not invent facts, statistics, dates or references.
-        7. If information is insufficient, clearly mention it.
-        8. Identify conflicting information between sources.
-        9. Return a structured, detailed research analysis
-           based only on the supplied webpage content.
+        4. Organize the extracted information cleanly source by source using Markdown headings and bullet lists.
+        5. NEVER use Markdown tables (| ... |) or HTML tags like <br>.
+        6. Preserve the original URLs supplied with the content.
+        7. Do not invent facts, statistics, dates or references.
+        8. If information is insufficient, clearly mention it.
+        9. Identify conflicting information between sources.
+
+        Use this exact clean structure for every source:
+
+        ### Source [Number]: [Source Title]
+        **URL:** [Original URL]
+
+        * **Key Extracted Information:**
+          * [Fact or detail 1]
+          * [Fact or detail 2]
+        * **Gaps / Missing Details:**
+          * [Missing detail or limitation]
+        * **Conflicts:**
+          * [Any conflicting data, or "None"]
         """,
     )
 
