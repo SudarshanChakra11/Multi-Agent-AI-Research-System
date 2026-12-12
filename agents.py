@@ -18,7 +18,7 @@ llm = ChatGroq(
 )
 
 critic_llm = ChatGroq(
-    model="llama-3.1-8b-instant",
+    model="openai/gpt-oss-120b",
     temperature=0,
     max_tokens=1500,
     max_retries=2,
@@ -167,20 +167,20 @@ critic_prompt = ChatPromptTemplate.from_messages([
 
         Provide your evaluation using this structure:
 
-        ## 1. Overall Assessment
+        1. Overall Assessment
         Give a brief assessment of the report.
 
-        ## 2. Strengths
+        2. Strengths
         Highlight the strongest aspects of the report.
 
-        ## 3. Weaknesses
+        3. Weaknesses
         Identify missing information, unsupported claims,
         factual concerns, and structural problems.
 
-        ## 4. Improvement Suggestions
+        4. Improvement Suggestions
         Provide specific recommendations for improving the report.
 
-        ## 5. Final Verdict
+        5. Final Verdict
         Give an overall quality rating out of 10
         and explain your reasoning.
 
